@@ -7,8 +7,8 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CARPETA_ENTRADA = os.path.join(BASE_DIR, "transcripciones_completas")
 CARPETA_SALIDA = os.path.join(BASE_DIR, "guiones_refinados")
 
-if not os.path.exists(CARPETA_SALIDA):
-    os.makedirs(CARPETA_SALIDA)
+for c in [CARPETA_ENTRADA, CARPETA_SALIDA]:
+    os.makedirs(c, exist_ok=True)
 
 def leer_guion_bruto(ruta):
     """Extrae el bloque de GUIÓN del archivo original."""
@@ -25,11 +25,11 @@ def leer_guion_bruto(ruta):
 
 def limpiar_basura_ia(texto):
     """Filtro final para asegurar que no haya comentarios de la IA."""
-    lineas = texto.split('\n')
-    # Palabras prohibidas que la IA usa a menudo para explicar lo que ha hecho
-    basura = ('aquí', 'este', 'guion', 'corregido', 'título', 'revisado', 'contexto', 'transcripción', 'output')
-    lineas_limpias = [l.strip() for l in lineas if l.strip() and not l.lower().startswith(basura)]
-    return "\n\n".join(lineas_limpias).strip()
+    lineas = [l.strip() for l in texto.split('\n') if l.strip()]
+    # Solo la presentación («Aquí tienes el guion corregido:»). El propio guion puede empezar por «Este» o «Aquí»
+    if len(lineas) > 1 and lineas[0].endswith(':') and lineas[0].lower().startswith(('aquí', 'este', 'guion', 'texto', 'transcripción', 'output')):
+        lineas = lineas[1:]
+    return "\n\n".join(lineas)
 
 def restaurar_guion_con_ia(guion_bruto):
     """
@@ -75,7 +75,8 @@ SALIDA: "Hola gente, ¿cómo están? Bienvenidos a otro video, hoy vamos a ver e
         
         return limpiar_basura_ia(response['message']['content'])
     except Exception as e:
-        return f"Error: {e}"
+        print(f"   [ERROR] {e}")
+        return None
 
 def main():
     print("\n" + "="*50)
@@ -120,6 +121,7 @@ def main():
         
         if bruto:
             guion_limpio = restaurar_guion_con_ia(bruto)
+            if not guion_limpio: continue  # nada que guardar
             
             nombre_out = f"GUION_LIMPIO_{nombre_in}"
             with open(os.path.join(CARPETA_SALIDA, nombre_out), "w", encoding="utf-8") as f:

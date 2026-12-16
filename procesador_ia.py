@@ -63,63 +63,35 @@ def seleccionar_archivo():
         return os.path.join(CARPETA_EXCEL, archivos[idx])
     except: return None
 
-def transcribir_y_guardar(titulo, link, descripcion, modelo, device):
-    """Lógica central de descarga, transcripción y guardado en TXT."""
-    print(f"\n[PROCESANDO] {titulo[:50]}...")
-    
-    # Usamos un archivo temporal real para evitar conflictos
-    temp_audio_file = None
-    
-    try:
-        # Descarga a archivo temporal
-        with tempfile.NamedTemporaryFile(suffix=".m4a", delete=False) as tmp:
-            temp_audio_path = tmp.name
-            temp_audio_file = temp_audio_path # Guardamos la ruta para borrarlo luego
-
+def transcribir_audio(link, modelo):
+    """Descarga el audio en una carpeta temporal, que se borra al acabar, y devuelve el texto."""
+    with tempfile.TemporaryDirectory() as carpeta:
         ydl_opts = {
-            'format': 'm4a/bestaudio/best', 
-            'outtmpl': temp_audio_path.replace('.m4a', ''), # yt-dlp añade la extensión
-            'quiet': True, 
+            'format': 'm4a/bestaudio/best',
+            'outtmpl': os.path.join(carpeta, 'audio.%(ext)s'),
+            'quiet': True,
             'no_warnings': True
         }
-        
-        # yt-dlp descarga, hay que controlar que el archivo exista
         with YoutubeDL(ydl_opts) as ydl:
             ydl.download([link])
-        
-        # A veces yt-dlp descarga con otro nombre, buscamos el archivo
-        # Si usamos outtmpl sin extensión, yt-dlp pone la que quiere.
-        # Simplificación: usamos el path temporal directo.
-        
-        if not os.path.exists(temp_audio_path):
-             # Pequeño fix si yt-dlp cambió la extensión (poco común en m4a forzado)
-             # Buscamos cualquier archivo que empiece por el nombre temporal en el dir actual
-             base_temp = temp_audio_path.replace('.m4a', '')
-             encontrado = [f for f in os.listdir(os.path.dirname(base_temp) or '.') if f.startswith(os.path.basename(base_temp))]
-             if encontrado:
-                 temp_audio_path = os.path.join(os.path.dirname(base_temp) or '.', encontrado[0])
+        audio = os.path.join(carpeta, os.listdir(carpeta)[0])  # la extensión depende del vídeo
+        return modelo.transcribe(audio, fp16=torch.cuda.is_available())['text'].strip()
 
-        # Transcripción
-        print("   -> Transcribiendo audio con IA...")
-        res = modelo.transcribe(temp_audio_path, fp16=(device=="cuda"))
-        guion = res['text'].strip()
+def transcribir_y_guardar(titulo, link, descripcion, modelo):
+    """Lógica central de descarga, transcripción y guardado en TXT."""
+    print(f"\n[PROCESANDO] {titulo[:50]}...")
+    try:
+        guion = transcribir_audio(link, modelo)
 
-        # Guardar TXT
-        nombre_fichero = limpiar_nombre(titulo) + ".txt"
-        ruta_txt = os.path.join(CARPETA_TXT, nombre_fichero)
+        ruta_txt = os.path.join(CARPETA_TXT, limpiar_nombre(titulo) + ".txt")
         with open(ruta_txt, "w", encoding="utf-8") as f:
             f.write(f"TITULO: {titulo}\n\nGUIÓN: {guion}\n\nDESCRIPCIÓN: {descripcion}")
-        
-        print(f"   [OK] Archivo generado en /transcripciones_completas/")
+
+        print("   [OK] Archivo generado en /transcripciones_completas/")
         return True
     except Exception as e:
         print(f"   [ERROR] {e}")
         return False
-    finally:
-        # Limpieza estricta
-        if temp_audio_file and os.path.exists(temp_audio_file):
-            try: os.remove(temp_audio_file)
-            except: pass
 
 def main():
     print("--- PROCESADOR DE SHORTS IA ---")
@@ -153,7 +125,7 @@ def main():
 
         for idx in indices:
             row = df.loc[idx]
-            exito = transcribir_y_guardar(row['Titulo'], row['Link'], row.get('Descripción', 'Sin descripción'), modelo, device)
+            exito = transcribir_y_guardar(row['Titulo'], row['Link'], row.get('Descripción', 'Sin descripción'), modelo)
             if exito: df.at[idx, 'Validador'] = 'Completado'
         
         df.to_excel(ruta_excel, index=False)
@@ -165,7 +137,7 @@ def main():
         youtube_api = googleapiclient.discovery.build("youtube", "v3", developerKey=api_key)
         
         titulo, descripcion = obtener_metadatos_manual(youtube_api, url)
-        transcribir_y_guardar(titulo, url, descripcion, modelo, device)
+        transcribir_y_guardar(titulo, url, descripcion, modelo)
         print("\n[FIN] Proceso manual terminado.")
 
 if __name__ == "__main__":

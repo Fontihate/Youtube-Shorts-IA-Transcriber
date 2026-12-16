@@ -7,8 +7,8 @@ import whisper
 import torch
 import googleapiclient.discovery
 import googleapiclient.errors
-from yt_dlp import YoutubeDL
 import ollama # Importamos Ollama para la restauración
+from procesador_ia import transcribir_audio
 
 # --- CONFIGURACIÓN DE RUTAS Y CONSTANTES ---
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -56,7 +56,7 @@ def ejecutar_scraper(url_canal, limite, youtube):
         
         if not search['items']:
             st.error("Canal no encontrado.")
-            return None
+            return None, None
             
         ch_id = search['items'][0]['id']['channelId']
         ch_name = search['items'][0]['snippet']['title']
@@ -110,8 +110,9 @@ def ejecutar_scraper(url_canal, limite, youtube):
             df.to_excel(ruta_final, index=False)
             return df, ruta_final
         else:
+            st.warning("No hay Shorts entre los vídeos analizados.")
             return None, None
-            
+
     except Exception as e:
         st.error(f"Error en scraper: {e}")
         return None, None
@@ -123,14 +124,8 @@ def cargar_modelo_whisper():
     return whisper.load_model("base", device=device)
 
 def transcribir_video(titulo, link, descripcion, modelo):
-    nombre_audio = "temp_audio.m4a"
     try:
-        ydl_opts = {'format': 'm4a/bestaudio/best', 'outtmpl': 'temp_audio.%(ext)s', 'quiet': True}
-        with YoutubeDL(ydl_opts) as ydl:
-            ydl.download([link])
-        
-        res = modelo.transcribe(nombre_audio, fp16=(torch.cuda.is_available()))
-        guion = res['text'].strip()
+        guion = transcribir_audio(link, modelo)
 
         nombre_fichero = limpiar_nombre(titulo) + ".txt"
         ruta_txt = os.path.join(CARPETA_TXT, nombre_fichero)
@@ -140,8 +135,6 @@ def transcribir_video(titulo, link, descripcion, modelo):
         return guion, ruta_txt
     except Exception as e:
         return None, str(e)
-    finally:
-        if os.path.exists(nombre_audio): os.remove(nombre_audio)
 
 # --- LÓGICA IA (RESTAURACIÓN) ---
 def restaurar_guion_con_ia(guion_bruto):
@@ -158,14 +151,11 @@ SALIDA: "Oye tío, no sé si sabes, pero la IA va a cambiar el mundo."
     )
     prompt_usuario = f"ENTRADA:\n{guion_bruto}\n\nSALIDA:"
 
-    try:
-        response = ollama.chat(model='llama3', messages=[
-            {'role': 'system', 'content': prompt_sistema},
-            {'role': 'user', 'content': prompt_usuario},
-        ], options={"temperature": 0.0, "stop": ["ENTRADA:", "EJEMPLO"]})
-        return response['message']['content'].strip()
-    except Exception as e:
-        return f"Error de IA: {e}"
+    response = ollama.chat(model='llama3', messages=[
+        {'role': 'system', 'content': prompt_sistema},
+        {'role': 'user', 'content': prompt_usuario},
+    ], options={"temperature": 0.0, "stop": ["ENTRADA:", "EJEMPLO"]})
+    return response['message']['content'].strip()
 
 # --- INTERFAZ DE USUARIO (STREAMLIT) ---
 st.set_page_config(page_title="Shorts IA Tool", layout="wide")
@@ -263,7 +253,7 @@ with tab2:
                                 df.at[idx, 'Validador'] = 'Completado'
                                 st.success(f"OK: {os.path.basename(ruta_txt)}")
                             else:
-                                st.error(f"Error en video {row['Titulo']}")
+                                st.error(f"Error en video {row['Titulo']}: {ruta_txt}")
                             
                             progress.progress((i + 1) / len(items))
                         
@@ -284,6 +274,8 @@ with tab2:
                         guion, ruta = transcribir_video(titulo, url_directa, descripcion, modelo)
                         if guion:
                             st.text_area("Resultado", guion, height=300)
+                        else:
+                            st.error(f"No se ha podido transcribir: {ruta}")
                     except Exception as e:
                         st.error(f"Error: {e}")
 
@@ -308,7 +300,11 @@ with tab3:
                 texto_bruto = contenido_bruto.split("GUIÓN:")[1].split("DESCRIPCIÓN:")[0] if "GUIÓN:" in contenido_bruto else contenido_bruto
 
             with st.spinner("La IA está corrigiendo el texto... (Esto puede tardar unos segundos)"):
-                texto_corregido = restaurar_guion_con_ia(texto_bruto)
+                try:
+                    texto_corregido = restaurar_guion_con_ia(texto_bruto)
+                except Exception as e:
+                    st.error(f"No se ha podido corregir. ¿Está Ollama en marcha? ({e})")
+                    st.stop()
             
             st.markdown("#### Resultado Corregido:")
             st.success("¡Corrección completada!")

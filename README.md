@@ -73,6 +73,7 @@ El navegador se abrirá con tres pestañas principales:
     ├── scraper_shorts.py         # Módulo de scraping (CLI)
     ├── procesador_ia.py          # Módulo de transcripción (CLI)
     ├── restaurador_guiones.py    # Módulo de corrección IA (CLI)
+    ├── test_shorts.py            # Pruebas: python test_shorts.py
     ├── requirements.txt          # Dependencias
     ├── API_KEYS.json             # Credenciales (Local - ¡No subir!)
     ├── resultados_excel/         # Datos crudos (XLSX)
