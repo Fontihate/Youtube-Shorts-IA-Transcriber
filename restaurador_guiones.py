@@ -1,6 +1,5 @@
 import os
 import ollama
-import re
 
 # --- CONFIGURACIÓN DE RUTAS ---
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -9,6 +8,7 @@ CARPETA_SALIDA = os.path.join(BASE_DIR, "guiones_refinados")
 
 for c in [CARPETA_ENTRADA, CARPETA_SALIDA]:
     os.makedirs(c, exist_ok=True)
+
 
 def leer_guion_bruto(ruta):
     """Extrae el bloque de GUIÓN del archivo original."""
@@ -23,17 +23,23 @@ def leer_guion_bruto(ruta):
         print(f"   [!] Error al leer: {e}")
         return None
 
+
 def limpiar_basura_ia(texto):
     """Filtro final para asegurar que no haya comentarios de la IA."""
-    lineas = [l.strip() for l in texto.split('\n') if l.strip()]
+    lineas = [l.strip() for l in texto.split("\n") if l.strip()]
     # Solo la presentación («Aquí tienes el guion corregido:»). El propio guion puede empezar por «Este» o «Aquí»
-    if len(lineas) > 1 and lineas[0].endswith(':') and lineas[0].lower().startswith(('aquí', 'este', 'guion', 'texto', 'transcripción', 'output')):
+    if (
+        len(lineas) > 1
+        and lineas[0].endswith(":")
+        and lineas[0].lower().startswith(("aquí", "este", "guion", "texto", "transcripción", "output"))
+    ):
         lineas = lineas[1:]
     return "\n\n".join(lineas)
 
+
 def restaurar_guion_con_ia(guion_bruto):
     """
-    Estrategia: Few-Shot Prompting. 
+    Estrategia: Few-Shot Prompting.
     Le damos ejemplos de lo que SÍ queremos para que entienda el patrón
     sin inventar ni hablar de más.
     """
@@ -65,27 +71,33 @@ SALIDA: "Hola gente, ¿cómo están? Bienvenidos a otro video, hoy vamos a ver e
 
     prompt_usuario = f"ENTRADA:\n{guion_bruto}\n\nSALIDA:"
 
-    print(f"   -> La IA está limpiando los errores de audio...")
-    
+    print("   -> La IA está limpiando los errores de audio...")
+
     try:
-        response = ollama.chat(model='llama3', messages=[
-            {'role': 'system', 'content': prompt_sistema},
-            {'role': 'user', 'content': prompt_usuario},
-        ], options={"temperature": 0.0, "stop": ["ENTRADA:", "EJEMPLO"]}) # Temperature 0 para creatividad cero
-        
-        return limpiar_basura_ia(response['message']['content'])
+        response = ollama.chat(
+            model="llama3",
+            messages=[
+                {"role": "system", "content": prompt_sistema},
+                {"role": "user", "content": prompt_usuario},
+            ],
+            options={"temperature": 0.0, "stop": ["ENTRADA:", "EJEMPLO"]},
+        )  # Temperature 0 para creatividad cero
+
+        return limpiar_basura_ia(response["message"]["content"])
     except Exception as e:
         print(f"   [ERROR] {e}")
         return None
 
-def main():
-    print("\n" + "="*50)
-    print(" PASO 3: RESTAURADOR DE GUIONES (FIDELIDAD TOTAL) ")
-    print("="*50)
 
-    archivos = [f for f in os.listdir(CARPETA_ENTRADA) if f.endswith('.txt')]
+def main():
+    print("\n" + "=" * 50)
+    print(" PASO 3: RESTAURADOR DE GUIONES (FIDELIDAD TOTAL) ")
+    print("=" * 50)
+
+    archivos = [f for f in os.listdir(CARPETA_ENTRADA) if f.endswith(".txt")]
     if not archivos:
-        print("[ERROR] No hay archivos en 'transcripciones_completas'."); return
+        print("[ERROR] No hay archivos en 'transcripciones_completas'.")
+        return
 
     print("Guiones disponibles para restaurar:")
     for i, f in enumerate(archivos, 1):
@@ -95,15 +107,15 @@ def main():
         entrada = input("\nSelecciona el número de los archivos a procesar (ej: 1 o 1,3,5 o 'todos'): ").strip().lower()
         indices_a_procesar = []
 
-        if entrada == 'todos':
+        if entrada == "todos":
             indices_a_procesar = range(len(archivos))
         else:
-            numeros_seleccionados = [int(num.strip()) - 1 for num in entrada.split(',')]
+            numeros_seleccionados = [int(num.strip()) - 1 for num in entrada.split(",")]
             for num in numeros_seleccionados:
                 if 0 <= num < len(archivos):
                     indices_a_procesar.append(num)
                 else:
-                    print(f"[AVISO] El número {num+1} está fuera de rango y será ignorado.")
+                    print(f"[AVISO] El número {num + 1} está fuera de rango y será ignorado.")
 
     except ValueError:
         print("[ERROR] Entrada no válida. Usa números, comas o la palabra 'todos'.")
@@ -116,22 +128,23 @@ def main():
     for idx in indices_a_procesar:
         nombre_in = archivos[idx]
         print(f"\n[TRABAJANDO] {nombre_in}...")
-        
+
         bruto = leer_guion_bruto(os.path.join(CARPETA_ENTRADA, nombre_in))
-        
+
         if bruto:
             guion_limpio = restaurar_guion_con_ia(bruto)
-            if not guion_limpio: continue  # nada que guardar
-            
+            if not guion_limpio:
+                continue  # nada que guardar
+
             nombre_out = f"GUION_LIMPIO_{nombre_in}"
             with open(os.path.join(CARPETA_SALIDA, nombre_out), "w", encoding="utf-8") as f:
                 f.write(guion_limpio)
-            
-            print(f"   [OK] Restauración completada.")
-            print(f"\n--- GUION RESTAURADO ---")
+
+            print("   [OK] Restauración completada.")
+            print("\n--- GUION RESTAURADO ---")
             print(guion_limpio[:200] + "...")
-            print("="*50)
+            print("=" * 50)
+
 
 if __name__ == "__main__":
     main()
-    

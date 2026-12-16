@@ -1,4 +1,5 @@
 """python test_shorts.py: sin red ni modelos; Whisper, torch, yt-dlp, YouTube y Ollama son falsos."""
+
 import os
 import sys
 from unittest.mock import MagicMock
@@ -12,16 +13,24 @@ for ext in ("m4a", "webm"):  # no todos los vídeos tienen m4a
     visto = []
 
     class Descarga:
-        def __init__(self, opts): self.ruta = opts["outtmpl"] % {"ext": ext}
-        def __enter__(self): return self
-        def __exit__(self, *a): pass
+        def __init__(self, opts):
+            self.ruta = opts["outtmpl"] % {"ext": ext}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
         def download(self, links):
-            with open(self.ruta, "w") as f: f.write("audio")
+            with open(self.ruta, "w") as f:
+                f.write("audio")
 
     class Modelo:
         def transcribe(self, ruta, fp16):
             visto.append(ruta)
-            with open(ruta) as f: assert f.read() == "audio"
+            with open(ruta) as f:
+                assert f.read() == "audio"
             return {"text": " Hola "}
 
     p.YoutubeDL = Descarga
